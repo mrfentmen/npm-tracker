@@ -80,8 +80,8 @@ async function bulkPace() {
 }
 async function singlePace() {
   const now = Date.now()
-  if (now < nextSingle) { const w = nextSingle - now; nextSingle += 500; return sleep(w) }
-  nextSingle = now + 500
+  if (now < nextSingle) { const w = nextSingle - now; nextSingle += 100; return sleep(w) }
+  nextSingle = now + 100
 }
 
 /** Split [start,end] into windows of at most 365 days (bulk API hard limit). */
@@ -230,7 +230,7 @@ for (;;) {
       version: p.version || '',
     })
   }
-  if (!objs.length || ++pages > 30) break
+  if (!objs.length || ++pages > 60) break
   from += objs.length
   await sleep(300)
 }
@@ -279,11 +279,11 @@ if (!state.bulkDone) {
 /* ---------------- step 3: scoped singles ---------------- */
 const pending = scopedNames.filter((n) => !rec(n).done)
 pendingTotal = pending.length
-console.log(`[3/4] ${pendingTotal} scoped packages to query (2 workers, 500ms pace)`)
+console.log(`[3/4] ${pendingTotal} scoped packages to query (8 workers, 100ms pace)`)
 emitData('scoped', 0, pendingTotal)
 let idx = 0
 let checked = 0
-await Promise.all(Array.from({ length: 2 }, async () => {
+await Promise.all(Array.from({ length: 8 }, async () => {
   while (idx < pending.length) {
     const name = pending[idx++]
     try {
@@ -300,7 +300,7 @@ await Promise.all(Array.from({ length: 2 }, async () => {
       rec(name).errors++
     }
     rec(name).done = true
-    if (++checked % 100 === 0) {
+    if (++checked % 500 === 0) {
       saveState()
       emitData('scoped', checked, pendingTotal)
       process.stdout.write(`      …${checked}/${pendingTotal} checked\n`)

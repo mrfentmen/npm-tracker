@@ -120,7 +120,7 @@ for (;;) {
       published: (p.date || '').slice(0, 10), version: p.version || '',
     })
   }
-  if (!objs.length || ++pages > 30) break
+  if (!objs.length || ++pages > 60) break
   from += objs.length
   await sleep(300)
 }
@@ -174,10 +174,10 @@ let idx = 0, checked = 0
 let next = Date.now()
 async function pace() {
   const now = Date.now()
-  if (now < next) { const w = next - now; next += 500; return sleep(w) }
-  next = now + 500
+  if (now < next) { const w = next - now; next += 100; return sleep(w) }
+  next = now + 100
 }
-await Promise.all(Array.from({ length: 2 }, async () => {
+await Promise.all(Array.from({ length: 8 }, async () => {
   while (idx < scoped.length) {
     const name = scoped[idx++]
     try {

@@ -1,7 +1,10 @@
 name: Weekly npm tracker refresh
 
-# npm's download data settles daily: one pull per day (06:17 UTC) keeps the
-# site current without hammering the API. The collector backs off on 429s.
+# npm throttles download queries from a single IP to ~20 scoped packages/min,
+# so one runner cannot finish ~9,800 scoped packages inside the 6h job limit
+# (measured 2026-12-31: 7,000/9,791 in 6h, cancelled). The collector is
+# sharded across 16 parallel runners; a merge job recombines the partials,
+# regenerates badges, and deploys to Pages.
 on:
   schedule:
     - cron: "17 6 * * *"
@@ -19,19 +22,27 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    env:
+      SHARD_INDEX: ${{ matrix.shard }}
+      SHARD_COUNT: 16
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Collect npm download stats
+      - name: Collect npm download stats (shard ${{ matrix.shard }}/16)
         run: node collect.mjs
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-      - name: Upload site
-        uses: actions/upload-pages-artifact@v3
+      - name: Upload shard partial
+        uses: actions/upload-artifact@v4
         with:
-          path: public
+          name: partial-${{ matrix.shard }}
+          path: public/data.json
+          retention-days: 1
 
   deploy:
     needs: build
@@ -40,6 +51,25 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download shard partials
+        uses: actions/download-artifact@v4
+        with:
+          pattern: partial-*
+          path: partials
+      - name: Merge shards
+        run: node merge.mjs
+      - name: Regenerate badges
+        run: node badges.mjs
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

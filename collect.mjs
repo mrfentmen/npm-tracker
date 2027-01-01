@@ -236,8 +236,17 @@ for (;;) {
 }
 for (const n of names) if (!info.has(n)) info.set(n, { name: n, description: '', published: '', version: '' })
 allNames = [...names]
+// Optional sharding for parallel CI: SHARD_COUNT runners each query a slice
+// of the scoped packages (npm throttles single-IP download queries to ~20
+// packages/min, so one runner cannot finish ~9,800 scoped in the 6h limit).
+// Shard 0 also does the unscoped bulk queries. merge.mjs recombines shards.
+const SHARD_COUNT = Math.max(1, parseInt(process.env.SHARD_COUNT || '1', 10) || 1)
+const SHARD_INDEX = Math.min(SHARD_COUNT - 1, Math.max(0, parseInt(process.env.SHARD_INDEX || '0', 10) || 0))
 const scopedNames = allNames.filter((n) => n.startsWith('@'))
-const bulkNames = allNames.filter((n) => !n.startsWith('@'))
+  .filter((_, i) => i % SHARD_COUNT === SHARD_INDEX)
+const bulkNames = SHARD_INDEX === 0 ? allNames.filter((n) => !n.startsWith('@')) : []
+allNames = [...bulkNames, ...scopedNames]
+if (SHARD_COUNT > 1) console.log(`[shard] ${SHARD_INDEX}/${SHARD_COUNT}: ${scopedNames.length} scoped, ${bulkNames.length} bulk`)
 console.log(`[1/4] ${allNames.length} packages (${bulkNames.length} bulk-able, ${scopedNames.length} scoped singles)`)
 emitData('bulk', 0, bulkNames.length)
 
